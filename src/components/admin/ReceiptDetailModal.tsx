@@ -11,6 +11,7 @@ import { getReceiptBalance } from '@/utils/payments';
 import ReimburseWarningModal from './ReimburseWarningModal';
 import DateHint, { dateBounds } from '@/components/DateHint';
 import { formatShortDate } from '@/utils/expenseDate';
+import { useImageViewer } from '@/utils/useImageViewer';
 
 const PAYMENT_SOURCE_LABELS: Record<string, { label: string; icon: typeof Share2 }> = {
     share_target: { label: 'Compartido desde el celular', icon: Share2 },
@@ -58,9 +59,8 @@ export default function ReceiptDetailModal({
     const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
     const [showReimburseWarning, setShowReimburseWarning] = useState(false);
 
-    // Image Manipulation States
-    const [zoom, setZoom] = useState(1);
-    const [rotate, setRotate] = useState(0);
+    // Visor de la imagen: zoom, giro y desplazamiento
+    const viewer = useImageViewer();
 
     // Data States
     const [comments, setComments] = useState<any[]>([]);
@@ -146,14 +146,6 @@ export default function ReceiptDetailModal({
         if (!email) return 'Desconocido';
         const worker = workers.find(w => w.email === email);
         return worker && worker.name ? worker.name : email.split('@')[0];
-    };
-
-    const handleZoomIn = () => setZoom(prev => Math.min(prev + 0.25, 3));
-    const handleZoomOut = () => setZoom(prev => Math.max(prev - 0.25, 0.75));
-    const handleRotate = () => setRotate(prev => (prev + 90) % 360);
-    const handleResetImage = () => {
-        setZoom(1);
-        setRotate(0);
     };
 
     const handleDownload = async () => {
@@ -375,7 +367,7 @@ export default function ReceiptDetailModal({
                     {!isPdf && receipt.image_url && (
                         <div className="force-dark absolute top-4 left-4 z-10 flex gap-1.5 bg-black/70 backdrop-blur-md border border-white/10 p-1.5 rounded-full shadow-lg">
                             <button 
-                                onClick={handleZoomIn}
+                                onClick={viewer.zoomIn}
                                 type="button"
                                 title="Acercar"
                                 className="p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-full transition"
@@ -383,7 +375,7 @@ export default function ReceiptDetailModal({
                                 <ZoomIn className="w-4 h-4" />
                             </button>
                             <button 
-                                onClick={handleZoomOut}
+                                onClick={viewer.zoomOut}
                                 type="button"
                                 title="Alejar"
                                 className="p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-full transition"
@@ -391,16 +383,16 @@ export default function ReceiptDetailModal({
                                 <ZoomOut className="w-4 h-4" />
                             </button>
                             <button 
-                                onClick={handleRotate}
+                                onClick={viewer.rotateImage}
                                 type="button"
                                 title="Rotar 90°"
                                 className="p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-full transition"
                             >
                                 <RotateCw className="w-4 h-4" />
                             </button>
-                            {(zoom !== 1 || rotate !== 0) && (
-                                <button 
-                                    onClick={handleResetImage}
+                            {viewer.isModified && (
+                                <button
+                                    onClick={viewer.reset}
                                     type="button"
                                     title="Restablecer"
                                     className="p-2 text-zinc-300 hover:text-white hover:bg-white/10 rounded-full transition text-brand"
@@ -441,15 +433,17 @@ export default function ReceiptDetailModal({
                                         />
                                     </div>
                                 ) : (
-                                    <div className="w-full h-full flex items-center justify-center" style={{ perspective: 1000 }}>
-                                        <img 
-                                            src={receipt.image_url} 
+                                    <div
+                                        ref={viewer.viewportRef}
+                                        {...viewer.viewportProps}
+                                        className="w-full h-full flex items-center justify-center"
+                                    >
+                                        <img
+                                            ref={viewer.imageRef}
+                                            src={receipt.image_url}
                                             alt={`Boleta ${receipt.merchant}`}
                                             className="max-h-full max-w-full object-contain rounded-xl select-none shadow-md"
-                                            style={{ 
-                                                transform: `scale(${zoom}) rotate(${rotate}deg)`,
-                                                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
-                                            }}
+                                            style={viewer.imageStyle}
                                             draggable="false"
                                         />
                                     </div>
@@ -471,7 +465,9 @@ export default function ReceiptDetailModal({
 
                     {/* Footer Image Indicator */}
                     <div className="force-dark absolute bottom-4 left-4 bg-black/75 backdrop-blur-sm border border-white/5 px-3 py-1 rounded-full text-xs text-zinc-400">
-                        {receipt.image_url ? (isPdf ? 'Documento PDF' : 'Comprobante de Imagen') : 'Sin Imagen'}
+                        {receipt.image_url
+                            ? (isPdf ? 'Documento PDF' : `Comprobante de Imagen${viewer.zoom !== 1 ? ` · ${Math.round(viewer.zoom * 100)}%` : ''}${viewer.zoom > 1 ? ' · arrastra para mover' : ''}`)
+                            : 'Sin Imagen'}
                     </div>
                 </div>
 

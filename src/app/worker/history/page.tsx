@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import ThemeToggle from '@/components/ThemeToggle';
 import DateHint, { dateBounds } from '@/components/DateHint';
+import { useImageViewer } from '@/utils/useImageViewer';
 import OfflineStatus from '@/components/worker/OfflineStatus';
 import { useOfflineQueue } from '@/utils/useOfflineQueue';
 import { cacheGet, cacheSet, getCurrentUserId } from '@/utils/offlineQueue';
@@ -359,8 +360,7 @@ function WorkerReceiptDetailModal({
         location: receipt.location || ''
     });
 
-    const [zoom, setZoom] = useState(1);
-    const [rotate, setRotate] = useState(0);
+    const viewer = useImageViewer();
 
     const isPdf = receipt.image_url?.toLowerCase().split('?')[0].endsWith('.pdf');
 
@@ -511,7 +511,7 @@ function WorkerReceiptDetailModal({
                     {!isPdf && receipt.image_url && (
                         <div className="force-dark absolute top-4 left-4 z-10 flex gap-1.5 bg-black/75 backdrop-blur-md border border-white/10 p-1.5 rounded-full shadow-lg">
                             <button 
-                                onClick={() => setZoom(prev => Math.min(prev + 0.25, 2.5))} 
+                                onClick={viewer.zoomIn}
                                 type="button"
                                 title="Acercar"
                                 className="p-1.5 hover:bg-white/10 rounded-full text-white"
@@ -519,7 +519,7 @@ function WorkerReceiptDetailModal({
                                 <ZoomIn className="w-3.5 h-3.5" />
                             </button>
                             <button 
-                                onClick={() => setZoom(prev => Math.max(prev - 0.25, 0.75))} 
+                                onClick={viewer.zoomOut}
                                 type="button"
                                 title="Alejar"
                                 className="p-1.5 hover:bg-white/10 rounded-full text-white"
@@ -527,16 +527,16 @@ function WorkerReceiptDetailModal({
                                 <ZoomOut className="w-3.5 h-3.5" />
                             </button>
                             <button 
-                                onClick={() => setRotate(prev => (prev + 90) % 360)} 
+                                onClick={viewer.rotateImage}
                                 type="button"
                                 title="Rotar 90°"
                                 className="p-1.5 hover:bg-white/10 rounded-full text-white"
                             >
                                 <RotateCw className="w-3.5 h-3.5" />
                             </button>
-                            {(zoom !== 1 || rotate !== 0) && (
-                                <button 
-                                    onClick={() => { setZoom(1); setRotate(0); }} 
+                            {viewer.isModified && (
+                                <button
+                                    onClick={viewer.reset}
                                     type="button"
                                     title="Restablecer"
                                     className="p-1.5 hover:bg-white/10 rounded-full text-brand"
@@ -573,12 +573,18 @@ function WorkerReceiptDetailModal({
                                     title="Visor PDF"
                                 />
                             ) : (
-                                <div className="w-full h-full flex items-center justify-center">
-                                    <img 
-                                        src={receipt.image_url} 
-                                        alt="Comprobante" 
+                                <div
+                                    ref={viewer.viewportRef}
+                                    {...viewer.viewportProps}
+                                    className="w-full h-full flex items-center justify-center"
+                                >
+                                    <img
+                                        ref={viewer.imageRef}
+                                        src={receipt.image_url}
+                                        alt="Comprobante"
                                         className="max-h-full max-w-full object-contain rounded-xl select-none"
-                                        style={{ transform: `scale(${zoom}) rotate(${rotate}deg)`, transition: 'transform 0.2s' }}
+                                        style={viewer.imageStyle}
+                                        draggable={false}
                                     />
                                 </div>
                             )

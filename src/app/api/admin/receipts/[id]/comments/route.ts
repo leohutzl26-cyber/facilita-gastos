@@ -3,12 +3,18 @@ import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canViewAdminPanel, canApprove } from '@/utils/roles';
 
+// Sin caché en ningún nivel: un comentario recién escrito debe verse al volver a abrir el gasto.
 const getAdminSupabase = () => {
     return createSupabaseClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        { global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) } }
     );
 };
+
+export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
 export async function GET(
     request: Request,
@@ -35,7 +41,7 @@ export async function GET(
 
         if (error) throw error;
 
-        return NextResponse.json({ success: true, comments: comments || [] });
+        return NextResponse.json({ success: true, comments: comments || [] }, { headers: NO_STORE });
     } catch (error: any) {
         console.error("Error fetching comments:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });

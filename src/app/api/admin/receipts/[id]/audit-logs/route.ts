@@ -3,12 +3,18 @@ import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canViewAdminPanel } from '@/utils/roles';
 
+// Sin caché en ningún nivel: el historial debe reflejar lo último que ocurrió con el gasto.
 const getAdminSupabase = () => {
     return createSupabaseClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        { global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) } }
     );
 };
+
+export const dynamic = 'force-dynamic';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
 export async function GET(
     request: Request,
@@ -37,7 +43,7 @@ export async function GET(
 
         if (error) throw error;
 
-        return NextResponse.json({ success: true, logs: logs || [] });
+        return NextResponse.json({ success: true, logs: logs || [] }, { headers: NO_STORE });
     } catch (error: any) {
         console.error("Error fetching audit logs for receipt:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });

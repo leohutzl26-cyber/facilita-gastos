@@ -54,6 +54,7 @@ export default function ReceiptDetailModal({
     const [isEditing, setIsEditing] = useState(false);
     const [isLoadingLogs, setIsLoadingLogs] = useState(true);
     const [isLoadingComments, setIsLoadingComments] = useState(true);
+    const [commentsLoadFailed, setCommentsLoadFailed] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isCommenting, setIsCommenting] = useState(false);
     const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
@@ -113,14 +114,16 @@ export default function ReceiptDetailModal({
 
     const fetchComments = async () => {
         setIsLoadingComments(true);
+        setCommentsLoadFailed(false);
         try {
-            const res = await fetch(`/api/admin/receipts/${receipt.id}/comments`);
+            // Sin caché: el teléfono no debe mostrar una lista guardada de antes.
+            const res = await fetch(`/api/admin/receipts/${receipt.id}/comments`, { cache: 'no-store' });
             const data = await res.json();
-            if (res.ok && data.comments) {
-                setComments(data.comments);
-            }
+            if (!res.ok || !data.comments) throw new Error(data.error || `Error ${res.status}`);
+            setComments(data.comments);
         } catch (err) {
             console.error("Error fetching comments:", err);
+            setCommentsLoadFailed(true);
         } finally {
             setIsLoadingComments(false);
         }
@@ -129,7 +132,7 @@ export default function ReceiptDetailModal({
     const fetchAuditLogs = async () => {
         setIsLoadingLogs(true);
         try {
-            const res = await fetch(`/api/admin/receipts/${receipt.id}/audit-logs`);
+            const res = await fetch(`/api/admin/receipts/${receipt.id}/audit-logs`, { cache: 'no-store' });
             const data = await res.json();
             if (res.ok && data.logs) {
                 setAuditLogs(data.logs);
@@ -916,6 +919,13 @@ export default function ReceiptDetailModal({
                                         <div className="text-center py-12 text-zinc-500 text-xs">
                                             <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-brand" />
                                             Cargando comentarios...
+                                        </div>
+                                    ) : commentsLoadFailed ? (
+                                        <div className="text-center py-12 text-xs space-y-2">
+                                            <p className="text-red-400 font-medium">No se pudieron cargar los comentarios.</p>
+                                            <button type="button" onClick={fetchComments} className="font-semibold text-brand hover:text-brand-strong transition-colors">
+                                                Reintentar
+                                            </button>
                                         </div>
                                     ) : comments.length === 0 ? (
                                         <div className="text-center py-12 text-zinc-500 text-xs">

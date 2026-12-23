@@ -6,6 +6,8 @@ import { createClient } from '@/utils/supabase/client';
 import ThemeToggle from '@/components/ThemeToggle';
 import DateHint, { dateBounds } from '@/components/DateHint';
 import { useImageViewer } from '@/utils/useImageViewer';
+import { UNSET_METHOD, methodKey, methodText } from '@/utils/reimbursement';
+import { formatShortDate } from '@/utils/expenseDate';
 import OfflineStatus from '@/components/worker/OfflineStatus';
 import { useOfflineQueue } from '@/utils/useOfflineQueue';
 import { cacheGet, cacheSet, getCurrentUserId } from '@/utils/offlineQueue';
@@ -297,6 +299,12 @@ export default function WorkerHistory() {
                                                 <Eye className="w-3.5 h-3.5" /> Ver Detalle
                                             </span>
                                         </div>
+                                        {methodKey(record) !== null && methodKey(record) !== UNSET_METHOD && (
+                                            <p className="text-[11px] text-zinc-400">
+                                                Reembolso: <span className="text-zinc-200 font-medium">{methodText(record)}</span>
+                                                {record.reimbursed_at && ` · ${formatShortDate(record.reimbursed_at)}`}
+                                            </p>
+                                        )}
                                         {record.status === 'Rechazado' && record.rejection_reason && (
                                             <div className="text-[11px] text-red-400/90 mt-1.5 p-2 bg-red-500/10 rounded-lg whitespace-pre-wrap">
                                                 <strong>Motivo del Rechazo:</strong> {record.rejection_reason}
@@ -823,6 +831,14 @@ function WorkerReceiptDetailModal({
                                         </div>
                                     </div>
                                 </div>
+
+                                {methodKey(receipt) !== null && methodKey(receipt) !== UNSET_METHOD && (
+                                    <div className="p-4 bg-card-30 border border-white/5 rounded-2xl">
+                                        <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1">Reembolso</p>
+                                        <p className="text-sm font-semibold text-white">{methodText(receipt)}</p>
+                                        {receipt.reimbursed_at && <p className="text-xs text-zinc-400">Fecha: {formatShortDate(receipt.reimbursed_at)}</p>}
+                                    </div>
+                                )}
 
                                 {receipt.status === 'Rechazado' && receipt.rejection_reason && (
                                     <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl text-red-400">

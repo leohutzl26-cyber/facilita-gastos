@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import JSZip from 'jszip';
+import { REIMBURSEMENT_METHODS, UNSET_METHOD, UNSET_METHOD_LABEL, methodKey, methodText } from '@/utils/reimbursement';
 
 type Format = 'excel' | 'pdf' | 'pdf-photos' | 'zip-images';
 type Quality = 'alta' | 'media' | 'baja';
@@ -168,6 +169,7 @@ type Props = {
         project: string;
         worker: string;
         status: string;
+        method: string;
     };
     onClose: () => void;
 };
@@ -183,6 +185,7 @@ export default function ExportModal({ receipts, categories, projects, workerName
     const [project, setProject] = useState(initialFilters.project);
     const [worker, setWorker] = useState(initialFilters.worker);
     const [status, setStatus] = useState(initialFilters.status);
+    const [method, setMethod] = useState(initialFilters.method);
 
     const [isGenerating, setIsGenerating] = useState(false);
     const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -195,12 +198,13 @@ export default function ExportModal({ receipts, categories, projects, workerName
             const matchProject = !project || r.project_id === project;
             const matchWorker = !worker || getWorkerName(r.worker_email) === worker;
             const matchStatus = !status || (r.status || 'Pendiente').toLowerCase() === status.toLowerCase();
+            const matchMethod = !method || methodKey(r) === method;
             let matchDate = true;
             if (startDate) matchDate = matchDate && new Date(r.date) >= new Date(startDate);
             if (endDate) matchDate = matchDate && new Date(r.date) <= new Date(endDate);
-            return matchCategory && matchProject && matchWorker && matchStatus && matchDate;
+            return matchCategory && matchProject && matchWorker && matchStatus && matchMethod && matchDate;
         });
-    }, [receipts, category, project, worker, status, startDate, endDate, getWorkerName]);
+    }, [receipts, category, project, worker, status, method, startDate, endDate, getWorkerName]);
 
     const totalAmount = matchingReceipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
     const withImagesCount = matchingReceipts.filter(r => r.image_url && r.image_url.startsWith('http')).length;
@@ -228,7 +232,7 @@ export default function ExportModal({ receipts, categories, projects, workerName
 
         autoTable(doc, {
             startY: 50,
-            head: [["Fecha", "Comercio", "RUT", "Documento", "Proyecto", "Categoría", "Colaborador", "Monto", "Estado"]],
+            head: [["Fecha", "Comercio", "RUT", "Documento", "Proyecto", "Categoría", "Colaborador", "Monto", "Estado", "Forma reembolso"]],
             body: matchingReceipts.map(r => [
                 r.date,
                 r.merchant,
@@ -238,7 +242,8 @@ export default function ExportModal({ receipts, categories, projects, workerName
                 r.category,
                 getWorkerName(r.worker_email),
                 `$${Number(r.amount).toLocaleString('es-CL')}`,
-                r.status || 'Pendiente'
+                r.status || 'Pendiente',
+                methodText(r) || '-'
             ]),
             theme: 'striped',
             headStyles: { fillColor: [28, 45, 84] },
@@ -257,6 +262,9 @@ export default function ExportModal({ receipts, categories, projects, workerName
             'Categoría': r.category,
             'Monto ($)': Number(r.amount),
             'Estado': r.status || 'Pendiente',
+            'Forma de Reembolso': methodText(r),
+            'Fecha Reembolso': methodKey(r) ? r.reimbursed_at || '' : '',
+            'Nota Reembolso': methodKey(r) ? r.reimbursement_note || '' : '',
             'Colaborador (Nombre)': getWorkerName(r.worker_email),
             'Motivo Rechazo': r.rejection_reason || ''
         }));
@@ -430,6 +438,7 @@ export default function ExportModal({ receipts, categories, projects, workerName
             'Categoría': r.category,
             'Monto ($)': Number(r.amount),
             'Estado': r.status || 'Pendiente',
+            'Forma de Reembolso': methodText(r),
             'Colaborador': getWorkerName(r.worker_email)
         }));
         const worksheet = XLSX.utils.json_to_sheet(summary);
@@ -556,6 +565,11 @@ export default function ExportModal({ receipts, categories, projects, workerName
                                 <option value="Aprobado por Supervisor">Aprobado</option>
                                 <option value="Rechazado">Rechazado</option>
                                 <option value="Reembolsado">Reembolsado</option>
+                            </select>
+                            <select value={method} onChange={e => setMethod(e.target.value)} aria-label="Forma de reembolso" className="bg-surface border border-white/10 rounded-lg px-3 py-1.5 text-xs focus:ring-1 focus:ring-[#8CC63F] outline-none text-zinc-200">
+                                <option value="">Todas las formas de reembolso</option>
+                                {REIMBURSEMENT_METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                                <option value={UNSET_METHOD}>{UNSET_METHOD_LABEL}</option>
                             </select>
                         </div>
                     </div>

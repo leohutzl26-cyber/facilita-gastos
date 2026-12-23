@@ -1,4 +1,6 @@
 'use client';
+import { methodKey, methodText } from '@/utils/reimbursement';
+import { formatShortDate } from '@/utils/expenseDate';
 import { useState, useEffect, useMemo } from 'react';
 import { useTheme } from '@/utils/theme';
 import {
@@ -175,7 +177,7 @@ export default function AdminDashboardCharts({ readOnly = false, canApprove = fa
 
     // Export to CSV function
     const exportCSV = (source: any[], filePrefix: string) => {
-        const headers = ["Fecha", "Proveedor", "Categoria", "Proyecto", "Colaborador", "Monto", "Estado", "Tipo Documento"];
+        const headers = ["Fecha", "Proveedor", "Categoria", "Proyecto", "Colaborador", "Monto", "Estado", "Tipo Documento", "Forma de Reembolso", "Fecha Reembolso"];
 
         const rows = source.map(r => {
             const dateStr = r.date ? new Date(r.date).toLocaleDateString('es-CL', { timeZone: 'UTC' }) : 'N/A';
@@ -195,7 +197,9 @@ export default function AdminDashboardCharts({ readOnly = false, canApprove = fa
                 `"${worker.replace(/"/g, '""')}"`,
                 amount,
                 `"${status.replace(/"/g, '""')}"`,
-                `"${docType.replace(/"/g, '""')}"`
+                `"${docType.replace(/"/g, '""')}"`,
+                `"${methodText(r)}"`,
+                `"${methodKey(r) && r.reimbursed_at ? formatShortDate(r.reimbursed_at) : ''}"`
             ].join(';');
         });
 

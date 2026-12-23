@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { parseCLPAmount } from '@/utils/currency';
 import { validateExpenseDate } from '@/utils/expenseDate';
+import { CLEARED_REIMBURSEMENT } from '@/utils/reimbursement';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -125,6 +126,7 @@ export async function PATCH(
         if (project_id !== undefined) updateData.project_id = project_id === '' ? null : project_id;
         if (location !== undefined) updateData.location = location;
         if (status !== undefined) updateData.status = status;
+        if (status !== undefined && status !== 'Reembolsado') Object.assign(updateData, CLEARED_REIMBURSEMENT);
 
         const { data: updatedReceipt, error: updateError } = await adminSupabase
             .from('receipts')

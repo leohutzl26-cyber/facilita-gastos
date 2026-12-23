@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
-import { canApprove, canManagePayments, isAdmin } from '@/utils/roles';
+import { canApprove } from '@/utils/roles';
+import { CLEARED_REIMBURSEMENT } from '@/utils/reimbursement';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -25,18 +26,16 @@ export async function PATCH(request: Request) {
             return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 });
         }
 
-        // Marcar como reembolsado/pagado es una acción financiera: la puede
-        // hacer un pagador (o admin), pero no un aprobador. El resto de las
-        // transiciones (aprobar/rechazar/revertir) requieren canApprove.
-        const authorized = status === 'Reembolsado'
-            ? isAdmin(user) || canManagePayments(user)
-            : canApprove(user);
+        // El reembolso tiene su propia ruta (/reimburse) porque exige indicar la forma de pago.
+        if (status === 'Reembolsado') {
+            return NextResponse.json({ error: 'Para reembolsar un gasto debes indicar la forma de reembolso. Actualiza la página.' }, { status: 400 });
+        }
 
-        if (!authorized) {
+        if (!canApprove(user)) {
             return NextResponse.json({ error: 'No autorizado para realizar este cambio de estado.' }, { status: 401 });
         }
 
-        const updateData: any = { status };
+        const updateData: any = { status, ...CLEARED_REIMBURSEMENT };
         if (rejection_reason !== undefined) {
             updateData.rejection_reason = rejection_reason;
         }

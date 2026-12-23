@@ -4,9 +4,10 @@ import { Receipt, Search, ExternalLink, CheckCircle, CreditCard, Loader2, XCircl
 import ReceiptDetailModal from './ReceiptDetailModal';
 import AdminReceiptCreateModal from './AdminReceiptCreateModal';
 import ExportModal from './ExportModal';
-import ReimburseWarningModal from './ReimburseWarningModal';
+import ReimburseModal, { applyReimbursement, submitReimbursement, type ReimburseResult } from './ReimburseModal';
 import { getReceiptBalance } from '@/utils/payments';
-import { formatShortDate } from '@/utils/expenseDate';
+import { REIMBURSEMENT_METHODS, UNSET_METHOD, UNSET_METHOD_LABEL, CLEARED_REIMBURSEMENT, methodKey, methodLabel } from '@/utils/reimbursement';
+import { formatShortDate, todayISO } from '@/utils/expenseDate';
 
 export default function AdminReceipts({ readOnly = false, canApprove = false, canManagePayments = false }: { readOnly?: boolean; canApprove?: boolean; canManagePayments?: boolean }) {
     const [receipts, setReceipts] = useState<any[]>([]);
@@ -19,7 +20,9 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
     const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-    const [reimburseWarningReceipt, setReimburseWarningReceipt] = useState<any | null>(null);
+    // Gastos para los que está abierto el formulario de reembolso (uno o varios).
+    const [reimbursing, setReimbursing] = useState<any[] | null>(null);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
     // Sorting States
     const [sortField, setSortField] = useState<string>('date');
@@ -40,6 +43,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
     const [filterWorker, setFilterWorker] = useState('');
     const [filterDocumentType, setFilterDocumentType] = useState('');
     const [filterStatus, setFilterStatus] = useState('');
+    const [filterMethod, setFilterMethod] = useState('');
     const [filterStartDate, setFilterStartDate] = useState('');
     const [filterEndDate, setFilterEndDate] = useState('');
 
@@ -49,7 +53,8 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
     // Reset current page when filters change
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterCategory, filterProject, filterWorker, filterDocumentType, filterStatus, filterStartDate, filterEndDate]);
+        setSelectedIds(new Set());
+    }, [searchTerm, filterCategory, filterProject, filterWorker, filterDocumentType, filterStatus, filterMethod, filterStartDate, filterEndDate]);
 
     // Reutilizable: re-trae solo los recibos (con sus relaciones de pago) sin
     // tocar categorías/colaboradores, para refrescar después de asociar un
@@ -123,7 +128,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                 body: JSON.stringify({ id, status: newStatus })
             });
             if (res.ok) {
-                setReceipts(receipts.map(r => r.id === id ? { ...r, status: newStatus } : r));
+                setReceipts(prev => prev.map(r => r.id === id ? { ...r, ...CLEARED_REIMBURSEMENT, status: newStatus } : r));
             } else {
                 alert("Error al actualizar estado.");
             }
@@ -132,15 +137,26 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
         }
     };
 
-    // Un gasto solo debería quedar Reembolsado si tiene un comprobante que lo
-    // respalde. Si no lo tiene (o el abono no cubre el total), interceptamos
-    // el click y mostramos la advertencia en vez de marcarlo directo.
-    const handleReembolsarClick = (receipt: any) => {
-        const balance = getReceiptBalance(receipt);
-        if (balance.isFullyPaid) {
-            handleStatusUpdate(receipt.id, 'Reembolsado');
-        } else {
-            setReimburseWarningReceipt(receipt);
+    const handleReimbursed = (result: ReimburseResult) => {
+        setReceipts(prev => prev.map(r => applyReimbursement(r, result)));
+        setSelectedIds(new Set());
+        setReimbursing(null);
+        if (result.skipped > 0) {
+            alert(`${result.skipped} gasto(s) no se modificaron porque ya no están aprobados.`);
+        }
+    };
+
+    // Si los comprobantes ya cubren el total, la forma es transferencia y no hay
+    // nada que preguntar. En los demás casos se pide la forma de reembolso.
+    const handleReembolsarClick = async (receipt: any) => {
+        if (!getReceiptBalance(receipt).isFullyPaid) {
+            setReimbursing([receipt]);
+            return;
+        }
+        try {
+            handleReimbursed(await submitReimbursement({ ids: [receipt.id], method: 'transferencia', paidAt: todayISO() }));
+        } catch (err: any) {
+            alert(err.message);
         }
     };
 
@@ -158,7 +174,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                 })
             });
             if (res.ok) {
-                setReceipts(receipts.map(r => r.id === rejectingId ? { ...r, status: 'Rechazado', rejection_reason: rejectionReason } : r));
+                setReceipts(prev => prev.map(r => r.id === rejectingId ? { ...r, ...CLEARED_REIMBURSEMENT, status: 'Rechazado', rejection_reason: rejectionReason } : r));
                 setRejectingId(null);
                 setRejectionReason('');
             } else {
@@ -183,7 +199,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                 })
             });
             if (res.ok) {
-                setReceipts(receipts.map(r => r.id === id ? { ...r, status: 'Pendiente', rejection_reason: null } : r));
+                setReceipts(prev => prev.map(r => r.id === id ? { ...r, ...CLEARED_REIMBURSEMENT, status: 'Pendiente', rejection_reason: null } : r));
             } else {
                 alert("Error al revertir el estado.");
             }
@@ -237,6 +253,9 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
         // 4.7 Status Match
         const matchStatus = !filterStatus || (r.status || 'Pendiente').toLowerCase() === filterStatus.toLowerCase();
 
+        // 4.8 Forma de reembolso (solo aplica a los reembolsados)
+        const matchMethod = !filterMethod || methodKey(r) === filterMethod;
+
         // 5. Date Range Match
         let matchDate = true;
         if (filterStartDate) {
@@ -246,7 +265,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
             matchDate = matchDate && new Date(r.date) <= new Date(filterEndDate);
         }
 
-        return matchSearch && matchCategory && matchProject && matchWorker && matchDocType && matchStatus && matchDate;
+        return matchSearch && matchCategory && matchProject && matchWorker && matchDocType && matchStatus && matchMethod && matchDate;
     });
 
     // Extract unique values for dropdowns based on actual data
@@ -292,6 +311,24 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
     const paginatedReceipts = sortedReceipts.slice(indexOfFirstItem, indexOfLastItem);
     const totalPages = Math.ceil(sortedReceipts.length / itemsPerPage);
 
+    // Selección múltiple: solo gastos que se pueden reembolsar o ya reembolsados.
+    const canPay = !readOnly || canManagePayments;
+    const isSelectable = (r: any) => r.status === 'Aprobado por Supervisor' || r.status === 'Reembolsado';
+    const selectableFiltered = sortedReceipts.filter(isSelectable);
+    const selectablePage = paginatedReceipts.filter(isSelectable);
+    const selectedReceipts = receipts.filter(r => selectedIds.has(r.id) && isSelectable(r));
+    const selectedTotal = selectedReceipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+    const isPageSelected = selectablePage.length > 0 && selectablePage.every(r => selectedIds.has(r.id));
+    const columnCount = canPay ? 8 : 7;
+
+    const toggleSelected = (ids: string[], checked: boolean) => {
+        setSelectedIds(prev => {
+            const next = new Set(prev);
+            ids.forEach(id => checked ? next.add(id) : next.delete(id));
+            return next;
+        });
+    };
+
     return (
         <div className="space-y-6">
             <div className="flex flex-col gap-4">
@@ -328,7 +365,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                 </div>
 
                 {/* Filters Row */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3 bg-card-50 p-4 rounded-xl border border-white/5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-3 bg-card-50 p-4 rounded-xl border border-white/5">
                     <div className="flex flex-col">
                         <label className="text-[10px] text-zinc-400 mb-1 uppercase tracking-wider">Desde (Fecha)</label>
                         <input
@@ -412,6 +449,20 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                             ))}
                         </select>
                     </div>
+                    <div className="flex flex-col">
+                        <label className="text-[10px] text-zinc-400 mb-1 uppercase tracking-wider">Forma de reembolso</label>
+                        <select
+                            value={filterMethod}
+                            onChange={(e) => setFilterMethod(e.target.value)}
+                            className="bg-surface border border-white/10 rounded-lg px-3 py-1.5 text-xs focus:ring-1 focus:ring-[#8CC63F] outline-none text-zinc-200"
+                        >
+                            <option value="">Todas las formas</option>
+                            {REIMBURSEMENT_METHODS.map(m => (
+                                <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                            <option value={UNSET_METHOD}>{UNSET_METHOD_LABEL}</option>
+                        </select>
+                    </div>
                 </div>
 
                 {/* Total Summary Row */}
@@ -426,11 +477,55 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                 </div>
             </div>
 
+            {canPay && selectedReceipts.length > 0 && (
+                <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 bg-surface border border-[#8CC63F]/40 rounded-xl px-4 py-3 shadow-xl">
+                    <span className="text-sm text-zinc-200">
+                        <span className="font-bold">{selectedReceipts.length}</span> seleccionado{selectedReceipts.length === 1 ? '' : 's'}
+                        {' · '}<span className="font-bold text-brand">${selectedTotal.toLocaleString('es-CL')}</span>
+                    </span>
+                    {selectedReceipts.length < selectableFiltered.length && (
+                        <button
+                            onClick={() => toggleSelected(selectableFiltered.map(r => r.id), true)}
+                            className="text-xs font-semibold text-brand hover:underline"
+                        >
+                            Seleccionar los {selectableFiltered.length} del filtro
+                        </button>
+                    )}
+                    <div className="flex gap-2 ml-auto">
+                        <button
+                            onClick={() => setSelectedIds(new Set())}
+                            className="px-3 py-2 text-xs font-semibold text-zinc-400 hover:text-white transition"
+                        >
+                            Limpiar
+                        </button>
+                        <button
+                            onClick={() => setReimbursing(selectedReceipts)}
+                            className="flex items-center gap-1.5 bg-[#8CC63F] hover:bg-[#3EAE49] text-[#121D38] px-4 py-2 rounded-xl text-xs font-bold transition"
+                        >
+                            <CreditCard className="w-4 h-4" />
+                            Indicar forma de reembolso
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div className="bg-surface border border-white/10 rounded-2xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                         <thead className="bg-surface border-b border-white/10 text-zinc-400 animate-in fade-in">
                             <tr>
+                                {canPay && (
+                                    <th className="pl-4 pr-0 py-4 w-8">
+                                        <input
+                                            type="checkbox"
+                                            aria-label="Seleccionar los gastos de esta página"
+                                            checked={isPageSelected}
+                                            disabled={selectablePage.length === 0}
+                                            onChange={(e) => toggleSelected(selectablePage.map(r => r.id), e.target.checked)}
+                                            className="w-4 h-4 accent-[#8CC63F] cursor-pointer disabled:opacity-30"
+                                        />
+                                    </th>
+                                )}
                                 <th onClick={() => handleSort('date')} className="px-6 py-4 font-medium cursor-pointer hover:text-white select-none transition-colors">
                                     <div className="flex items-center gap-1">
                                         Fecha
@@ -497,13 +592,13 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                         <tbody className="divide-y divide-white/5">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-8 text-center text-zinc-500">
+                                    <td colSpan={columnCount} className="px-6 py-8 text-center text-zinc-500">
                                         Cargando recibos...
                                     </td>
                                 </tr>
                             ) : sortedReceipts.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-8 text-center">
+                                    <td colSpan={columnCount} className="px-6 py-8 text-center">
                                         <div className="flex flex-col items-center justify-center">
                                             <Receipt className="w-10 h-10 text-zinc-600 mb-3" />
                                             <p className="text-zinc-500 font-medium">No se encontraron recibos</p>
@@ -513,6 +608,19 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                             ) : (
                                 paginatedReceipts.map((receipt) => (
                                     <tr key={receipt.id} className="hover:bg-white/5 transition-colors">
+                                        {canPay && (
+                                            <td className="pl-4 pr-0 py-4">
+                                                {isSelectable(receipt) && (
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Seleccionar ${receipt.merchant}`}
+                                                        checked={selectedIds.has(receipt.id)}
+                                                        onChange={(e) => toggleSelected([receipt.id], e.target.checked)}
+                                                        className="w-4 h-4 accent-[#8CC63F] cursor-pointer"
+                                                    />
+                                                )}
+                                            </td>
+                                        )}
                                         <td className="px-6 py-4 text-zinc-300 whitespace-nowrap">{formatShortDate(receipt.date)}</td>
                                         <td className="px-6 py-4">
                                             <div className="flex flex-col">
@@ -574,10 +682,19 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                                                     Motivo: {receipt.rejection_reason}
                                                 </div>
                                             )}
+                                            {receipt.status === 'Reembolsado' && (
+                                                <div
+                                                    className={`mt-1.5 text-[10px] font-semibold ${methodKey(receipt) === UNSET_METHOD ? 'text-amber-400' : 'text-zinc-300'}`}
+                                                    title={receipt.reimbursement_note || undefined}
+                                                >
+                                                    {methodKey(receipt) === UNSET_METHOD ? 'Forma sin registrar' : methodLabel(receipt.reimbursement_method)}
+                                                </div>
+                                            )}
                                             {(() => {
                                                 const linkCount = receipt.payment_receipts?.length || 0;
                                                 if (linkCount === 0) {
-                                                    return receipt.status === 'Reembolsado' ? (
+                                                    // Solo una transferencia se respalda con comprobante.
+                                                    return methodKey(receipt) === 'transferencia' ? (
                                                         <div className="mt-1.5 inline-flex items-center gap-1 text-zinc-500 border border-white/5 px-2 py-0.5 rounded-full text-[10px]" title="Marcado como pagado, pero sin comprobante de pago adjunto">
                                                             <Landmark className="w-3 h-3" />
                                                             Sin comprobante
@@ -636,7 +753,7 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                                                         </button>
                                                     </>
                                                 )}
-                                                {(!readOnly || canManagePayments) && receipt.status === 'Aprobado por Supervisor' && (
+                                                {canPay && receipt.status === 'Aprobado por Supervisor' && (
                                                     <button
                                                         onClick={() => handleReembolsarClick(receipt)}
                                                         className="p-1.5 bg-[#8CC63F]/10 text-brand hover:bg-[#8CC63F] hover:text-[#121D38] rounded-md transition"
@@ -793,22 +910,20 @@ export default function AdminReceipts({ readOnly = false, canApprove = false, ca
                         category: filterCategory,
                         project: filterProject,
                         worker: filterWorker,
-                        status: filterStatus
+                        status: filterStatus,
+                        method: filterMethod
                     }}
                     onClose={() => setIsExportModalOpen(false)}
                 />
             )}
-            {reimburseWarningReceipt && (
-                <ReimburseWarningModal
-                    receipt={reimburseWarningReceipt}
-                    onClose={() => setReimburseWarningReceipt(null)}
-                    onConfirmWithoutProof={async () => {
-                        await handleStatusUpdate(reimburseWarningReceipt.id, 'Reembolsado');
-                        setReimburseWarningReceipt(null);
-                    }}
+            {reimbursing && (
+                <ReimburseModal
+                    receipts={reimbursing}
+                    onClose={() => setReimbursing(null)}
+                    onSaved={handleReimbursed}
                     onAssociated={async () => {
                         await fetchReceipts();
-                        setReimburseWarningReceipt(null);
+                        setReimbursing(null);
                     }}
                 />
             )}

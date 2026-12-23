@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canManagePayments } from '@/utils/roles';
+import { CLEARED_REIMBURSEMENT } from '@/utils/reimbursement';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -51,18 +52,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // Reembolsado y queda con saldo pendiente, vuelve a Aprobado por Supervisor.
         const { data: receipt } = await supabaseSession
             .from('receipts')
-            .select('id, amount, status, payment_receipts(amount_applied)')
+            .select('id, amount, status, reimbursement_method, payment_receipts(amount_applied)')
             .eq('id', receiptId)
             .single();
 
-        if (receipt && receipt.status === 'Reembolsado') {
+        if (receipt && receipt.status === 'Reembolsado'
+            && (!receipt.reimbursement_method || receipt.reimbursement_method === 'transferencia')) {
             const stillPaid = (receipt.payment_receipts || [])
                 .reduce((sum: number, l: any) => sum + Number(l.amount_applied || 0), 0);
 
             if (stillPaid < Number(receipt.amount || 0)) {
                 await supabaseSession
                     .from('receipts')
-                    .update({ status: 'Aprobado por Supervisor' })
+                    .update({ status: 'Aprobado por Supervisor', ...CLEARED_REIMBURSEMENT })
                     .eq('id', receiptId);
             }
         }

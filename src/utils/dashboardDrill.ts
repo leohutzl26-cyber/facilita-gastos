@@ -4,7 +4,9 @@
  * filtra por ese valor y se vuelve a agrupar por otra dimensión.
  */
 
-export type DimKey = 'month' | 'day' | 'category' | 'docType' | 'worker' | 'project' | 'merchant' | 'status';
+import { methodKey, methodLabel } from './reimbursement';
+
+export type DimKey = 'month' | 'day' | 'category' | 'docType' | 'worker' | 'project' | 'merchant' | 'status' | 'method';
 
 // Un filtro guarda la clave (para comparar) y la etiqueta (para mostrarla).
 export type DrillFilter = { key: string; label: string };
@@ -28,10 +30,11 @@ export const DIMENSION_LABEL: Record<DimKey, string> = {
     project: 'Proyecto',
     merchant: 'Comercio',
     status: 'Estado',
+    method: 'Forma de reembolso',
 };
 
 // Dimensiones por las que se puede desglosar un grupo de gastos (el tiempo va aparte).
-export const BREAKDOWN_DIMS: DimKey[] = ['category', 'merchant', 'worker', 'project', 'docType', 'status'];
+export const BREAKDOWN_DIMS: DimKey[] = ['category', 'merchant', 'worker', 'project', 'docType', 'status', 'method'];
 
 export function formatMonth(key: string): string {
     const [y, m] = key.split('-');
@@ -69,17 +72,19 @@ export function keyOf(dim: DimKey, r: any, ctx: DrillContext): string | null {
         case 'project': return r.project_id || null;
         case 'merchant': return (r.merchant || '').trim().toUpperCase() || null;
         case 'status': return statusGroup(r.status);
+        case 'method': return methodKey(r);
     }
 }
 
 export function labelOf(dim: DimKey, key: string, r?: any): string {
     if (key === NONE) {
-        return { category: 'Sin categoría', docType: 'Sin tipo', project: 'Sin proyecto', merchant: 'Sin comercio', worker: 'Desconocido', month: 'Sin fecha', day: 'Sin fecha', status: 'Pendiente' }[dim];
+        return { category: 'Sin categoría', docType: 'Sin tipo', project: 'Sin proyecto', merchant: 'Sin comercio', worker: 'Desconocido', month: 'Sin fecha', day: 'Sin fecha', status: 'Pendiente', method: 'No reembolsado' }[dim];
     }
     switch (dim) {
         case 'month': return formatMonth(key);
         case 'day': return formatDay(key);
         case 'docType': return capitalize(key);
+        case 'method': return methodLabel(key);
         case 'project': return r?.projects?.name || 'Proyecto';
         default: return key;
     }
@@ -159,7 +164,10 @@ export function suggestBreakdown(filters: DrillFilters, lastClicked: DimKey): Di
         project: ['category', 'worker', 'merchant', 'docType', 'status'],
         merchant: ['category', 'worker', 'project', 'docType', 'status'],
         status: ['category', 'worker', 'project', 'merchant', 'docType'],
+        method: ['category', 'worker', 'project', 'merchant', 'docType'],
     };
+    // Sobre los reembolsados, lo primero que aclara es cómo se pagaron.
+    if (lastClicked === 'status' && filters.status?.key === 'Reembolsado' && !filters.method) return 'method';
     const order = [...(preferred[lastClicked] || []), ...BREAKDOWN_DIMS];
     return order.find(d => !filters[d]) ?? null;
 }

@@ -8,9 +8,10 @@ import {
     Landmark, Share2, Mail, Upload, ExternalLink, FileText
 } from 'lucide-react';
 import { getReceiptBalance } from '@/utils/payments';
-import ReimburseWarningModal from './ReimburseWarningModal';
+import ReimburseModal, { applyReimbursement, submitReimbursement, type ReimburseResult } from './ReimburseModal';
+import { CLEARED_REIMBURSEMENT, UNSET_METHOD, methodKey, methodLabel } from '@/utils/reimbursement';
 import DateHint, { dateBounds } from '@/components/DateHint';
-import { formatShortDate } from '@/utils/expenseDate';
+import { formatShortDate, todayISO } from '@/utils/expenseDate';
 import { useImageViewer } from '@/utils/useImageViewer';
 
 const PAYMENT_SOURCE_LABELS: Record<string, { label: string; icon: typeof Share2 }> = {
@@ -58,7 +59,7 @@ export default function ReceiptDetailModal({
     const [isSaving, setIsSaving] = useState(false);
     const [isCommenting, setIsCommenting] = useState(false);
     const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
-    const [showReimburseWarning, setShowReimburseWarning] = useState(false);
+    const [showReimburseModal, setShowReimburseModal] = useState(false);
 
     // Visor de la imagen: zoom, giro y desplazamiento
     const viewer = useImageViewer();
@@ -279,6 +280,7 @@ export default function ReceiptDetailModal({
             // Actualizamos localmente el recibo que tiene el modal
             const updatedReceipt = { 
                 ...receipt, 
+                ...CLEARED_REIMBURSEMENT,
                 status: newStatus,
                 rejection_reason: resolvedReason
             };
@@ -287,6 +289,31 @@ export default function ReceiptDetailModal({
             setIsRejecting(false);
             setRejectionReason('');
             setTimeout(() => setSuccessMsg(''), 3000);
+        } catch (err: any) {
+            setError(err.message);
+        } finally {
+            setIsActionLoading(null);
+        }
+    };
+
+    const handleReimbursed = (result: ReimburseResult) => {
+        onUpdate(applyReimbursement(receipt, result));
+        setShowReimburseModal(false);
+        setSuccessMsg('Reembolso registrado');
+        fetchAuditLogs();
+        setTimeout(() => setSuccessMsg(''), 3000);
+    };
+
+    // Con comprobantes que cubren el total la forma es transferencia; si no, se pregunta.
+    const handleReimburseClick = async () => {
+        if (!balance.isFullyPaid) {
+            setShowReimburseModal(true);
+            return;
+        }
+        setIsActionLoading('Reembolsado');
+        setError('');
+        try {
+            handleReimbursed(await submitReimbursement({ ids: [receipt.id], method: 'transferencia', paidAt: todayISO() }));
         } catch (err: any) {
             setError(err.message);
         } finally {
@@ -750,6 +777,37 @@ export default function ReceiptDetailModal({
                         )}
                     </form>
 
+                    {/* Forma de reembolso */}
+                    {receipt.status === 'Reembolsado' && (
+                        <div className="px-6 py-5 border-b border-white/5 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+                                    <CreditCard className="w-4 h-4 text-brand" />
+                                    Reembolso
+                                </h4>
+                                {(isAdminUser || canManagePayments) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowReimburseModal(true)}
+                                        className="text-[11px] font-semibold text-brand hover:underline"
+                                    >
+                                        {methodKey(receipt) === UNSET_METHOD ? 'Registrar forma' : 'Cambiar'}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="text-xs bg-card-30 border border-white/5 rounded-xl px-3 py-2.5 space-y-1">
+                                {methodKey(receipt) === UNSET_METHOD ? (
+                                    <p className="text-amber-400">Forma de reembolso sin registrar.</p>
+                                ) : (
+                                    <p className="text-sm font-semibold text-white">{methodLabel(receipt.reimbursement_method)}</p>
+                                )}
+                                {receipt.reimbursed_at && <p className="text-zinc-400">Fecha: {formatShortDate(receipt.reimbursed_at)}</p>}
+                                {receipt.reimbursed_by && <p className="text-zinc-500">Registrado por {receipt.reimbursed_by}</p>}
+                                {receipt.reimbursement_note && <p className="text-zinc-400 break-words">Nota: {receipt.reimbursement_note}</p>}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Comprobante(s) de Pago Asociado(s) */}
                     <div className="px-6 py-5 border-b border-white/5 space-y-3">
                         <h4 className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
@@ -782,9 +840,11 @@ export default function ReceiptDetailModal({
 
                         {linkedPayments.length === 0 ? (
                             <div className="text-xs text-zinc-500 bg-card-30 border border-white/5 rounded-xl px-3 py-2.5">
-                                {receipt.status === 'Reembolsado'
-                                    ? 'Marcado como reembolsado, pero aún no tiene un comprobante de pago asociado.'
-                                    : 'Sin comprobante de pago asociado todavía.'}
+                                {receipt.status !== 'Reembolsado'
+                                    ? 'Sin comprobante de pago asociado todavía.'
+                                    : methodKey(receipt) === 'transferencia' || methodKey(receipt) === UNSET_METHOD
+                                        ? 'Marcado como reembolsado, pero aún no tiene un comprobante de pago asociado.'
+                                        : 'No requiere comprobante de transferencia.'}
                             </div>
                         ) : (
                             linkedPayments.map((payment: any) => {
@@ -1027,7 +1087,7 @@ export default function ReceiptDetailModal({
                             {/* Reembolso: acción financiera, admin o pagador */}
                             {(isAdminUser || canManagePayments) && receipt.status === 'Aprobado por Supervisor' && (
                                 <button
-                                    onClick={() => balance.isFullyPaid ? handleStatusChange('Reembolsado') : setShowReimburseWarning(true)}
+                                    onClick={handleReimburseClick}
                                     disabled={isActionLoading !== null}
                                     className="flex items-center gap-1.5 bg-[#8CC63F] hover:bg-[#3EAE49] text-[#121D38] px-4 py-2.5 rounded-xl text-xs font-bold transition disabled:opacity-50 animate-pulse"
                                 >
@@ -1093,17 +1153,14 @@ export default function ReceiptDetailModal({
                 </div>
             )}
 
-            {showReimburseWarning && (
-                <ReimburseWarningModal
-                    receipt={receipt}
-                    onClose={() => setShowReimburseWarning(false)}
-                    onConfirmWithoutProof={async () => {
-                        await handleStatusChange('Reembolsado');
-                        setShowReimburseWarning(false);
-                    }}
+            {showReimburseModal && (
+                <ReimburseModal
+                    receipts={[receipt]}
+                    onClose={() => setShowReimburseModal(false)}
+                    onSaved={handleReimbursed}
                     onAssociated={async () => {
                         await onRequestRefresh?.();
-                        setShowReimburseWarning(false);
+                        setShowReimburseModal(false);
                     }}
                 />
             )}

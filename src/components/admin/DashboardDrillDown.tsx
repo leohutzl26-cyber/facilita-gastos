@@ -132,7 +132,9 @@ export default function DashboardDrillDown({ rows, filters, lastClicked, scopeLa
     );
 
     const activeChips = FILTER_ORDER.filter(d => filters[d]);
-    const availableDims = BREAKDOWN_DIMS.filter(d => !filters[d]);
+    // La forma de reembolso no aporta nada si la selección es de gastos sin reembolsar.
+    const availableDims = BREAKDOWN_DIMS.filter(d => !filters[d]
+        && (d !== 'method' || !filters.status || filters.status.key === 'Reembolsado'));
 
     return (
         <div ref={containerRef} className="scroll-mt-40 bg-card-40 border border-[#8CC63F]/30 rounded-2xl p-6 shadow-xl space-y-6 animate-in fade-in duration-300">

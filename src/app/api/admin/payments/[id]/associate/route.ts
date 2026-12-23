@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canManagePayments } from '@/utils/roles';
+import { todayISO } from '@/utils/expenseDate';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -28,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         const { data: payment, error: paymentError } = await supabaseSession
             .from('payments')
-            .select('id, status, amount')
+            .select('id, status, amount, paid_at')
             .eq('id', id)
             .single();
 
@@ -97,7 +98,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         if (fullyCoveredIds.length > 0) {
             const { error: receiptsError } = await supabaseSession
                 .from('receipts')
-                .update({ status: 'Reembolsado' })
+                .update({
+                    status: 'Reembolsado',
+                    reimbursement_method: 'transferencia',
+                    reimbursed_at: payment.paid_at || todayISO(),
+                    reimbursed_by: user.email,
+                })
                 .in('id', fullyCoveredIds);
 
             if (receiptsError) throw receiptsError;

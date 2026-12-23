@@ -220,3 +220,13 @@ WITH CHECK (
 CREATE POLICY "Anyone can view payment proofs"
 ON storage.objects FOR SELECT
 USING (bucket_id = 'payment-proofs');
+
+-- ==========================================
+-- 8. Forma de reembolso
+-- ==========================================
+-- Ver scripts/migracion-formas-reembolso.sql (incluye el relleno de datos antiguos).
+ALTER TABLE public.receipts
+    ADD COLUMN IF NOT EXISTS reimbursement_method TEXT, -- 'transferencia' | 'tc_itau' | 'tc_security' | 'efectivo'
+    ADD COLUMN IF NOT EXISTS reimbursed_at DATE,
+    ADD COLUMN IF NOT EXISTS reimbursed_by TEXT,
+    ADD COLUMN IF NOT EXISTS reimbursement_note TEXT;

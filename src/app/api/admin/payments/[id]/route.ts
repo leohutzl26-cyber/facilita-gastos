@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canManagePayments } from '@/utils/roles';
+import { CLEARED_REIMBURSEMENT } from '@/utils/reimbursement';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -46,11 +47,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
         if (linkedReceiptIds.length > 0) {
             const { data: affectedReceipts } = await supabaseSession
                 .from('receipts')
-                .select('id, amount, status, payment_receipts(payment_id, amount_applied)')
+                .select('id, amount, status, reimbursement_method, payment_receipts(payment_id, amount_applied)')
                 .in('id', linkedReceiptIds);
 
             for (const receipt of affectedReceipts || []) {
                 if (receipt.status !== 'Reembolsado') continue;
+                if (receipt.reimbursement_method && receipt.reimbursement_method !== 'transferencia') continue;
 
                 const paidByOthers = (receipt.payment_receipts || [])
                     .filter((l: any) => l.payment_id !== id)
@@ -59,7 +61,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
                 if (paidByOthers < Number(receipt.amount || 0)) {
                     await supabaseSession
                         .from('receipts')
-                        .update({ status: 'Aprobado por Supervisor' })
+                        .update({ status: 'Aprobado por Supervisor', ...CLEARED_REIMBURSEMENT })
                         .eq('id', receipt.id);
                 }
             }

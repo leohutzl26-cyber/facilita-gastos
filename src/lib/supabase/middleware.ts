@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { canViewAdminPanel as canViewPanel, isSuspended } from '@/utils/roles'
 
 export async function updateSession(request: NextRequest) {
     let supabaseResponse = NextResponse.next({
@@ -35,7 +36,6 @@ export async function updateSession(request: NextRequest) {
         data: { user },
     } = await supabase.auth.getUser()
 
-    const role = user?.user_metadata?.role;
     const path = request.nextUrl.pathname;
 
     // 1. Unauthenticated Routing
@@ -54,7 +54,7 @@ export async function updateSession(request: NextRequest) {
         // 2. Authenticated Role-Based Routing
 
         // Block suspended users
-        if (user.user_metadata?.is_suspended === true) {
+        if (isSuspended(user)) {
             // Allow them to be on the login page to see the error, but nowhere else
             if (path !== '/worker/login' && path !== '/admin/login') {
                 const url = request.nextUrl.clone();
@@ -63,7 +63,7 @@ export async function updateSession(request: NextRequest) {
             }
         }
 
-        const canViewAdminPanel = role === 'admin' || role === 'aprobador' || role === 'pagador' || role === 'visor';
+        const canViewAdminPanel = canViewPanel(user);
 
         if (path.startsWith('/admin') && path !== '/admin/login') {
             if (!canViewAdminPanel) {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
-import { canViewAdminPanel, isAdmin } from '@/utils/roles';
+import { canViewAdminPanel, getRole, isAdmin, isSuspended } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -32,8 +32,8 @@ export async function GET() {
                 id: u.id,
                 name: u.user_metadata?.name || 'Trabajador',
                 email: u.email,
-                is_suspended: !!u.user_metadata?.is_suspended,
-                role: u.user_metadata?.role || 'colaborador'
+                is_suspended: isSuspended(u),
+                role: getRole(u)
             }));
 
         return NextResponse.json({ workers });
@@ -63,9 +63,9 @@ export async function POST(request: Request) {
             email_confirm: true,
             user_metadata: {
                 name: name,
-                role: 'colaborador',
                 requires_password_change: true
-            }
+            },
+            app_metadata: { role: 'colaborador' }
         });
 
         if (authError) throw authError;

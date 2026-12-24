@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { isAdmin } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -21,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // STRICT CHECK: Only an authenticated 'admin' can toggle statuses
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized: Admin access required.' }, { status: 401 });
     }
 
@@ -36,14 +37,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
 
         // 2. Determine inner toggle state
-        const currentMeta = userData.user.user_metadata || {};
-        const isCurrentlySuspended = currentMeta.is_suspended === true;
+        const isCurrentlySuspended = userData.user.app_metadata?.is_suspended === true;
         const newStatus = !isCurrentlySuspended;
 
         // 3. Update the metadata flag
         const { data: updateData, error: updateError } = await adminAuthClient.auth.admin.updateUserById(
             workerId,
-            { user_metadata: { ...currentMeta, is_suspended: newStatus } }
+            { app_metadata: { is_suspended: newStatus } }
         );
 
         if (updateError) throw updateError;

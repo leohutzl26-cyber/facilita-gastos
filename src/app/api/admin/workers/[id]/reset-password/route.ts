@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { isAdmin } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -15,7 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // Requisito: Sólo un Admin logueado puede resetear
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

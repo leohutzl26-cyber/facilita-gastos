@@ -194,7 +194,7 @@ export default function RecycleBin({ readOnly = false }: { readOnly?: boolean })
             case 'categories':
                 return data.max_amount_alert ? `Límite de alerta: $${data.max_amount_alert.toLocaleString('es-CL')}` : 'Sin tope de alerta configurado';
             case 'workers':
-                return `Email: ${data.email} | Rol: ${data.user_metadata?.role || 'colaborador'}`;
+                return `Email: ${data.email} | Rol: ${data.app_metadata?.role || data.user_metadata?.role || 'colaborador'}`;
             default:
                 return '';
         }

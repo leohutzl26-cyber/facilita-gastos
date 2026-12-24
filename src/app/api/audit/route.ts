@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { canViewAdminPanel } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -11,6 +12,13 @@ const getAdminSupabase = () => {
 
 export const dynamic = 'force-dynamic';
 
+// Desde el navegador solo se registran los accesos, con texto fijo: el resto de
+// la auditoría la escribe cada ruta en el servidor.
+const LOGIN_EVENTS: Record<string, string> = {
+    'Login Administrador': 'Inicio de sesión exitoso al panel.',
+    'Login Trabajador': 'Acceso a portal de captura.',
+};
+
 export async function POST(request: Request) {
     const supabaseSession = await createClient();
     const { data: { user } } = await supabaseSession.auth.getUser();
@@ -20,8 +28,11 @@ export async function POST(request: Request) {
     }
 
     try {
-        const { action, details } = await request.json();
-        
+        const { action } = await request.json();
+        if (!Object.hasOwn(LOGIN_EVENTS, action) || (action === 'Login Administrador' && !canViewAdminPanel(user))) {
+            return NextResponse.json({ error: 'Evento no permitido' }, { status: 400 });
+        }
+
         const adminDbClient = getAdminSupabase();
         
         // Log in DB using Admin privileges to bypass RLS mapping issues
@@ -30,7 +41,7 @@ export async function POST(request: Request) {
             .insert([{
                 user_email: user.email,
                 action: action,
-                details: details || ''
+                details: LOGIN_EVENTS[action]
             }]);
 
         if (error) {
@@ -49,7 +60,7 @@ export async function GET(request: Request) {
     const supabaseSession = await createClient();
     const { data: { user } } = await supabaseSession.auth.getUser();
 
-    if (!user) {
+    if (!user || !canViewAdminPanel(user)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

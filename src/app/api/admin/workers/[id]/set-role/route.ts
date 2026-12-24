@@ -47,11 +47,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
         }
 
-        const currentMeta = userData.user.user_metadata || {};
-
         const { error: updateError } = await adminAuthClient.auth.admin.updateUserById(
             workerId,
-            { user_metadata: { ...currentMeta, role } }
+            { app_metadata: { role } }
         );
 
         if (updateError) throw updateError;

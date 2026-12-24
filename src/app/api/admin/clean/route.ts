@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { isAdmin } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // STRICT CHECK: Only an authenticated 'admin' can wipe data
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized: Danger Zone access restricted to administrators only.' }, { status: 401 });
     }
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
 
             // Target ONLY those with 'colaborador' or 'worker' metadata
             const usersToDelete = authUsers.users.filter(u =>
-                u.user_metadata?.role === 'colaborador' || u.user_metadata?.role === 'worker'
+                u.app_metadata?.role === 'colaborador' || u.app_metadata?.role === 'worker'
             );
 
             let deletedCount = 0;

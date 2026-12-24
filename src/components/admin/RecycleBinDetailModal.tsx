@@ -92,8 +92,8 @@ export default function RecycleBinDetailModal({ record, onClose }: { record: Del
                         <div className="grid grid-cols-2 gap-3">
                             <Field icon={User} label="Nombre" value={data?.user_metadata?.name} />
                             <Field icon={FileText} label="Email" value={data?.email} />
-                            <Field icon={Tag} label="Rol" value={data?.user_metadata?.role || 'colaborador'} />
-                            <Field icon={AlertCircle} label="Suspendido" value={data?.user_metadata?.is_suspended ? 'Sí' : 'No'} />
+                            <Field icon={Tag} label="Rol" value={data?.app_metadata?.role || data?.user_metadata?.role || 'colaborador'} />
+                            <Field icon={AlertCircle} label="Suspendido" value={(data?.app_metadata?.is_suspended ?? data?.user_metadata?.is_suspended) ? 'Sí' : 'No'} />
                         </div>
                     )}
 

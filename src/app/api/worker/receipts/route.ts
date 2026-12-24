@@ -56,7 +56,8 @@ export async function POST(request: Request) {
         // 0.1 Check de Fraude Global: Comprobar si este mismo Folio ya fue usado por CUALQUIER usuario
         // Solo chequeamos si tenemos un número de documento válido subido.
         if (document_number && String(document_number).trim() !== '') {
-            let query = supabaseSession
+            // Clave de servicio: hay que ver los gastos de todos, no solo los propios.
+            let query = getAdminSupabase()
                 .from('receipts')
                 .select('id, worker_email')
                 .eq('document_number', document_number);

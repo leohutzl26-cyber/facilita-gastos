@@ -37,7 +37,8 @@ export async function DELETE(
             const workerData = {
                 id: workerUser.id,
                 email: workerUser.email,
-                user_metadata: workerUser.user_metadata
+                user_metadata: workerUser.user_metadata,
+                app_metadata: workerUser.app_metadata
             };
 
             // Guardar en la papelera

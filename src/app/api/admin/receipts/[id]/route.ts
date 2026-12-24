@@ -4,6 +4,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { parseCLPAmount } from '@/utils/currency';
 import { validateExpenseDate } from '@/utils/expenseDate';
 import { CLEARED_REIMBURSEMENT } from '@/utils/reimbursement';
+import { isAdmin } from '@/utils/roles';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -20,7 +21,7 @@ export async function DELETE(
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // Requisito: Sólo un Admin logueado puede eliminar recibos
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized: Admin access required.' }, { status: 401 });
     }
 
@@ -83,7 +84,7 @@ export async function PATCH(
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // Requisito: Sólo un Admin logueado puede editar recibos
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized: Admin access required.' }, { status: 401 });
     }
 

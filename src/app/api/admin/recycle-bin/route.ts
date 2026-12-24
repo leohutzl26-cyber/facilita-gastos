@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const { data: { user } } = await supabaseSession.auth.getUser();
 
     // Requisito: Sólo un Admin logueado puede restaurar elementos
-    if (!user || user.user_metadata?.role !== 'admin') {
+    if (!user || !isAdmin(user)) {
         return NextResponse.json({ error: 'Unauthorized: Admin access required.' }, { status: 401 });
     }
 
@@ -164,7 +164,12 @@ export async function POST(request: Request) {
                 email: data.email,
                 password: '123456', // Contraseña temporal
                 email_confirm: true,
-                user_metadata: data.user_metadata
+                user_metadata: data.user_metadata,
+                // Los registros antiguos no guardaban app_metadata: vuelven como colaborador.
+                app_metadata: {
+                    role: data.app_metadata?.role ?? 'colaborador',
+                    is_suspended: data.app_metadata?.is_suspended === true
+                }
             });
 
             if (createError) throw createError;

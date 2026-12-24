@@ -29,7 +29,7 @@ export default function WorkerLogin() {
             setError('Credenciales inválidas. Verifica tu correo y contraseña.');
             setLoading(false);
         } else {
-            if (data.user?.user_metadata?.is_suspended === true) {
+            if (data.user?.app_metadata?.is_suspended === true) {
                 await supabase.auth.signOut();
                 setError('⚠️ Tu cuenta ha sido suspendida. Contacta a un Administrador.');
                 setLoading(false);

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import { canManagePayments } from '@/utils/roles';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { enhanceComprobanteImage } from '@/utils/imageEnhance';
 
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
 
     if (!user) {
         return NextResponse.redirect(new URL('/admin/login', request.url), 303);
+    }
+    if (!canManagePayments(user)) {
+        return NextResponse.redirect(new URL('/admin/dashboard?share_error=sin_permiso', request.url), 303);
     }
 
     try {

@@ -9,6 +9,7 @@ import AdminReceipts from '@/components/admin/AdminReceipts';
 import ProjectCrud from '@/components/admin/ProjectCrud';
 import DangerZone from '@/components/admin/DangerZone';
 import SystemAuditLog from '@/components/admin/SystemAuditLog';
+import { getRole } from '@/utils/roles';
 import AdminDashboardCharts from '@/components/admin/AdminDashboardCharts';
 import CategoryCrud from '@/components/admin/CategoryCrud';
 import RecycleBin from '@/components/admin/RecycleBin';
@@ -28,7 +29,7 @@ function AdminDashboardInner() {
     useEffect(() => {
         const supabase = createClient();
         supabase.auth.getUser().then(({ data: { user } }) => {
-            setRole((user?.user_metadata?.role as any) || 'colaborador');
+            setRole(getRole(user));
         });
     }, []);
 

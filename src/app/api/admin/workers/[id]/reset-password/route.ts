@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { isAdmin } from '@/utils/roles';
+import { generateTempPassword } from '@/utils/tempPassword';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -23,10 +24,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     try {
         const adminAuthClient = getAdminSupabase();
 
-        // 1. Force the password to 123456
+        // 1. Force a new random temporary password
+        const tempPassword = generateTempPassword();
         const { error: updateError } = await adminAuthClient.auth.admin.updateUserById(
             params.id,
-            { password: '123456' }
+            { password: tempPassword }
         );
 
         if (updateError) throw updateError;
@@ -46,7 +48,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
         if (metadataError) throw metadataError;
 
-        return NextResponse.json({ success: true, message: 'Clave reiniciada a 123456' });
+        return NextResponse.json({ success: true, message: 'Clave reiniciada', tempPassword });
     } catch (error: any) {
         return NextResponse.json({ error: error.message }, { status: 400 });
     }

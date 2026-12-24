@@ -27,6 +27,8 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
     const [error, setError] = useState('');
     const [newName, setNewName] = useState('');
     const [newEmail, setNewEmail] = useState('');
+    // La clave temporal se muestra una sola vez, al crear o reiniciar.
+    const [credential, setCredential] = useState<{ name: string; email: string; password: string } | null>(null);
     const [isResetting, setIsResetting] = useState<string | null>(null);
     const [isToggling, setIsToggling] = useState<string | null>(null);
     const [isTogglingRole, setIsTogglingRole] = useState<string | null>(null);
@@ -71,6 +73,7 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
                 email: newEmail,
             };
             setWorkers([...workers, newWorker]);
+            setCredential({ name: newName, email: newEmail, password: data.tempPassword });
             setIsAdding(false);
             setNewName('');
             setNewEmail('');
@@ -103,7 +106,7 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
 
 
     const handleResetPassword = async (id: string, name: string) => {
-        if (!confirm(`¿Estás seguro de que deseas forzar el reinicio de clave para ${name}? Esto la devolverá a "123456" y obligará al colaborador a cambiarla en su próximo acceso.`)) return;
+        if (!confirm(`¿Estás seguro de que deseas forzar el reinicio de clave para ${name}? Se generará una clave temporal nueva y deberá cambiarla en su próximo acceso.`)) return;
 
         setIsResetting(id);
         try {
@@ -114,7 +117,7 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
 
             if (!res.ok) throw new Error(data.error || 'Error al reiniciar contraseña');
 
-            alert(`¡Exito! La contraseña temporal de ${name} vuelve a ser 123456.`);
+            setCredential({ name, email: workers.find(w => w.id === id)?.email || '', password: data.tempPassword });
         } catch (err: any) {
             console.error(err);
             alert("Falló el reinicio: " + err.message);
@@ -284,6 +287,26 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
                 </div>
             </div>
 
+            {credential && (
+                <div role="status" className="bg-[#8CC63F]/10 border border-[#8CC63F]/40 rounded-xl p-4 mb-6 space-y-2">
+                    <p className="text-sm text-zinc-200">
+                        Clave temporal de <span className="font-semibold text-white">{credential.name}</span>
+                        {credential.email && <> ({credential.email})</>}. Cópiala ahora: no se volverá a mostrar.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <code className="font-mono text-lg font-bold tracking-widest text-white bg-surface border border-white/10 rounded-lg px-3 py-1.5 select-all">
+                            {credential.password}
+                        </code>
+                        <button type="button" onClick={() => navigator.clipboard.writeText(credential.password).catch(() => {})} className="px-3 py-2 rounded-lg text-xs font-bold bg-[#8CC63F] hover:bg-[#3EAE49] text-[#121D38] transition">
+                            Copiar
+                        </button>
+                        <button type="button" onClick={() => setCredential(null)} className="px-3 py-2 text-xs font-semibold text-zinc-400 hover:text-white transition">
+                            Cerrar
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {!readOnly && isAdding && (
                 <form onSubmit={handleCreate} className="bg-inset-20 p-4 rounded-xl mb-6 border border-white/5 space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -298,7 +321,7 @@ export default function UserCrud({ readOnly = false }: { readOnly?: boolean }) {
                     </div>
                     {error && <p className="text-red-400 text-xs mt-2">{error}</p>}
                     <button disabled={isLoading} type="submit" className="w-full bg-inverse text-on-inverse hover:bg-inverse/85 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-50">
-                        {isLoading ? 'Creando...' : 'Crear Colaborador (Clave será 123456)'}
+                        {isLoading ? 'Creando...' : 'Crear Colaborador'}
                     </button>
                 </form>
             )}

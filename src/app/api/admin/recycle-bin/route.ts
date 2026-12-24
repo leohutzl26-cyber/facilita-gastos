@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canViewAdminPanel, isAdmin } from '@/utils/roles';
+import { generateTempPassword } from '@/utils/tempPassword';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -158,11 +159,12 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: 'Ya existe un usuario activo con este correo electrónico.' }, { status: 400 });
             }
 
-            // Recrear usuario de Auth con la clave temporal inicial y la metadata guardada
+            // Recrear el usuario con la metadata guardada. La clave queda aleatoria y sin
+            // mostrar: para darle acceso hay que usar "Reiniciar clave".
             const { error: createError } = await adminDbClient.auth.admin.createUser({
                 id: original_id,
                 email: data.email,
-                password: '123456', // Contraseña temporal
+                password: generateTempPassword(),
                 email_confirm: true,
                 user_metadata: data.user_metadata,
                 // Los registros antiguos no guardaban app_metadata: vuelven como colaborador.

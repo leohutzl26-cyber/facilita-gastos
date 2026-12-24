@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { canViewAdminPanel, getRole, isAdmin, isSuspended } from '@/utils/roles';
+import { generateTempPassword } from '@/utils/tempPassword';
 
 const getAdminSupabase = () => {
     return createSupabaseClient(
@@ -56,10 +57,11 @@ export async function POST(request: Request) {
 
         const adminAuthClient = getAdminSupabase();
 
-        // 1. Crear el usuario en Auth con clave inicial genérica y flag de cambio
+        // 1. Crear el usuario en Auth con una clave temporal aleatoria y flag de cambio
+        const tempPassword = generateTempPassword();
         const { data: newAuthUser, error: authError } = await adminAuthClient.auth.admin.createUser({
             email: email,
-            password: '123456', // Contraseña temporal por defecto
+            password: tempPassword,
             email_confirm: true,
             user_metadata: {
                 name: name,
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
 
         if (authError) throw authError;
 
-        return NextResponse.json({ success: true, user: newAuthUser.user });
+        return NextResponse.json({ success: true, user: newAuthUser.user, tempPassword });
     } catch (error: any) {
         return NextResponse.json({ error: error.message }, { status: 400 });
     }
